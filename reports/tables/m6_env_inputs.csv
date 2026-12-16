@@ -1,0 +1,5 @@
+check,value,rows
+clean demand y (max |diff|),0.0,87801
+calendar cells that differ,0.0,791
+clusters: ATMs with another label,0.0,111
+clusters: adjusted Rand index,1.0,111

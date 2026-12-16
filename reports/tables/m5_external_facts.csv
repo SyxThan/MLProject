@@ -1,0 +1,2 @@
+dataset,atm_in_file,atm_kept,days,start,end,missing_rate_%,cv_min,cv_median,cv_max,train_days,test_days,holidays_in_test
+external_RU_2015,104,49,289,2015-01-01,2015-10-16,3.304851352305628,0.6716438114939015,0.9574272522179827,2.528446454813035,177,84,0

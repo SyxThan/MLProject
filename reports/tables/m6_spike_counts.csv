@@ -1,0 +1,4 @@
+set,rows,positive_rows,atm_day_pairs,positive_atm_days,rows_per_positive_atm_day,distinct_target_dates_with_a_spike,atm_days_label_disagrees_across_h
+train,393034,38631,56802,5554,6.96,506,0
+validation,37310,4035,5990,677,5.96,54,0
+test,59536,8451,9166,1338,6.32,70,0

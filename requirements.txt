@@ -1,0 +1,23 @@
+# Tested versions (local Windows, Python 3.13). Kaggle images may differ slightly; notebooks
+# 04a/04b pin pulp<3 at run time because the classic PuLP API is required.
+numpy>=2.0,<2.4
+pandas>=2.2,<3
+pyarrow>=14
+scipy>=1.11
+scikit-learn>=1.5,<1.8
+xgboost>=2.0,<3.6
+statsmodels>=0.14
+torch>=2.2                 # deep learning (notebook 03b); install the CPU or CUDA build as needed
+pulp>=2.8,<3
+highspy>=1.7
+holidays>=0.40
+shap>=0.44
+pyyaml>=6.0
+joblib>=1.3
+matplotlib>=3.8
+seaborn>=0.13
+pytest>=8.0
+streamlit>=1.30
+plotly>=5.18
+nbformat>=5.9
+kaggle>=1.6               # scripts/kaggle_push.py

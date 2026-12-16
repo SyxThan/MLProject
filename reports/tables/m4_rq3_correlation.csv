@@ -1,0 +1,7 @@
+,0
+spearman_WAPE_cost_own,0.9833333333333333
+pearson_WAPE_cost_own,0.9576874906705564
+spearman_WAPE_cost_own_excl_oracle,0.9761904761904763
+spearman_buffer_cost_own_excl_oracle,0.6190476190476191
+spearman_WAPE_cost_shared,0.9285714285714287
+pearson_WAPE_cost_shared,0.9860399456982637

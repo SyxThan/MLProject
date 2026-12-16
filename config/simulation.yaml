@@ -1,0 +1,253 @@
+# =============================================================================
+# config/simulation.yaml — v1 (M0)
+# Single source of truth for data splits, unit scaling, simulated operational
+# parameters and optimisation settings. Everything tagged "simulated" is NOT
+# real bank data.
+# =============================================================================
+
+seed: 42
+n_seeds_simulation: 5            # repeat operational simulation with seeds 42..46
+
+# -----------------------------------------------------------------------------
+# Data
+# -----------------------------------------------------------------------------
+data:
+  # Primary: NN5 daily, version WITH missing values (Monash TSF archive format).
+  # The "without missing" version is imputed with the median of the same weekday
+  # over the WHOLE series (uses future values) -> leakage; do not use for training.
+  raw_file: nn5_daily_dataset_with_missing_values.ts
+  kaggle_input_dir: /kaggle/input/nn5-daily-atm      # <-- slug of the private dataset
+  local_raw_dir: data/raw
+  n_series: 111
+  # Calendar alignment. The file's start stamp is 1996-03-18, but the data's own calendar
+  # signature fits a +1 day shift: with the raw stamps the two lowest Christmas days are
+  # 24-25 Dec and the New-Year dip is 31 Dec; weekly peak "Thursday", trough "Saturday";
+  # Monday bank-holiday lows appear on the preceding "Sunday". Shifted by +1 day these become
+  # 25-26 Dec, 1 Jan, Friday peak / Sunday trough and the bank-holiday Mondays (UK pattern).
+  date_offset_days: 1
+  start_date: "1996-03-19"
+  end_date: "1998-05-18"        # 791 days
+  holiday_country: GB           # UK data -> UK holidays, never VN
+  zeros_as_missing: true        # 419 exact zeros, treated as outage / censored demand
+  imputation:
+    method: same_weekday_past   # y[t-7], fallback: median of last 4 same-weekday values
+    max_lookback_weeks: 4
+    fallback: past_rolling_median_28
+
+# -----------------------------------------------------------------------------
+# Time splits (fixed). Each split's end date = next split's start - 1 day.
+# -----------------------------------------------------------------------------
+splits:
+  train:              {start: "1996-03-19", end: "1997-10-20"}   # 581 days
+  validation:         {start: "1997-10-21", end: "1997-12-15"}   # 56 days  (tuning)
+  test_backtest:      {start: "1997-12-16", end: "1998-03-09"}   # 84 days  (rolling origin)
+  simulation_holdout: {start: "1998-03-10", end: "1998-05-18"}   # 70 days  (ops simulation only)
+
+backtest:
+  horizon: 7
+  origin_step_days: 7
+  n_origins: 12                 # first origin = last validation day; 12 x 7 = 84 days
+  refit_every_origin: false     # fit once on train+validation, then roll (faster)
+  # target dates excluded in the "ex-Christmas" view of the metrics
+  christmas_window: {start: "1997-12-20", end: "1998-01-04"}
+  bootstrap_reps: 2000
+
+forecasting:
+  strategy: direct_global       # one global model with `horizon` feature, h = 1..7
+  quantiles: [0.5, 0.8, 0.9]
+  target_normalisation: past_mean_28   # y / mean(y[t0-27..t0]) per ATM
+  min_history_days: 56          # first training origin needs 8 weeks of history
+  dow_mean_weeks: 8             # Historical Mean baseline: last 8 same-weekday values
+  ridge_alphas: [1.0, 100.0, 1000.0, 10000.0, 100000.0]
+  n_demand_clusters: 4
+  ridge_alpha_final: 1.0        # M2: WAPE insensitive to alpha in [1, 1e4]
+  xgb_grid:                     # tuned on validation (fit on train, early stopping on val)
+    - {max_depth: 4, min_child_weight: 10, use_atm: false}
+    - {max_depth: 6, min_child_weight: 10, use_atm: false}
+    - {max_depth: 8, min_child_weight: 50, use_atm: false}
+    - {max_depth: 6, min_child_weight: 10, use_atm: true}
+    - {max_depth: 8, min_child_weight: 50, use_atm: true}
+  xgb_learning_rate: 0.05
+  # Time-series cross-validation (expanding window) for model selection: 4 folds of 56 days,
+  # fold 1 contains Christmas 1996, fold 4 = the validation split. Test/holdout never used.
+  cv_folds:
+    - {name: f1_xmas96, start: "1996-11-26", end: "1997-01-20"}
+    - {name: f2_spring97, start: "1997-03-25", end: "1997-05-19"}
+    - {name: f3_summer97, start: "1997-07-22", end: "1997-09-15"}
+    - {name: f4_validation, start: "1997-10-21", end: "1997-12-15"}
+  xgb_search:                   # random search, n_trials configurations
+    n_trials: 12
+    space:
+      max_depth: [4, 6, 8, 10]
+      min_child_weight: [5, 20, 50, 100]
+      subsample: [0.7, 0.85, 1.0]
+      colsample_bytree: [0.6, 0.8, 1.0]
+      learning_rate: [0.03, 0.05, 0.1]
+      n_estimators: [200, 400, 700]
+      use_atm: [true, false]
+  rf_cv_grid:                   # RF tuned with 100 trees / 20% bootstrap samples for speed
+    - {max_features: 0.33, min_samples_leaf: 10}
+    - {max_features: 0.33, min_samples_leaf: 30}
+    - {max_features: 0.5, min_samples_leaf: 10}
+    - {max_features: 0.5, min_samples_leaf: 30}
+  course_grids:                 # validation curves of the syllabus models
+    ridge: {alpha: [0.01, 1.0, 100.0, 10000.0]}
+    knn: {k: [5, 10, 20, 40, 80, 160]}
+    decision_tree: {max_depth: [3, 5, 8, 12, 16, 24]}
+    svr: {C: [0.1, 0.3, 1.0, 3.0, 10.0]}
+  rf_grid:
+    - {max_features: 0.33, min_samples_leaf: 10}
+    - {max_features: 0.5, min_samples_leaf: 30}
+  stats_window_days: 364        # SARIMA / ETS fitted on the last 52 weeks before t0
+  shap_sample: 5000
+  # Deep learning (notebook 03b, PyTorch, GPU on Kaggle). Same information set as XGBoost.
+  deep:
+    models: [lstm, tcn]
+    lookback_days: 56           # 8 weeks of history ending at t0
+    hidden: 64
+    epochs_max: 80
+    patience: 10                # early stopping on daily-origin validation (masked L1)
+    batch_size: 512
+    lr: 0.001
+    weight_decay: 0.0001
+    n_seeds: 3                  # ensemble of 3 seeds per architecture
+
+# Classification side task (notebook 03d): demand-spike day
+spike:
+  ratio: 1.3                    # spike if y[target] > 1.3 x mean of last 8 same-weekday values (<= t0)
+  cost_fn: 5.0                  # missed spike (stockout risk) vs
+  cost_fp: 1.0                  # false alarm (extra idle cash)
+  svm_rows: 20000               # RBF-SVM trained on a random subsample (O(n^2) kernel)
+
+# -----------------------------------------------------------------------------
+# Network selection for the operational simulation
+# -----------------------------------------------------------------------------
+network:
+  n_atm: 20
+  selection: stratified_cv      # stratify the 111 series by CV quartile (5 per quartile),
+                                # then pick at random with `seed`; fixed list saved to artifacts
+
+# -----------------------------------------------------------------------------
+# Units. NN5 values have no published currency unit (mean ~18.4 per ATM-day).
+# demand_mVND = nn5_value * scale_factor  ("simulated million VND")
+# -----------------------------------------------------------------------------
+units:
+  scale_factor: 10.0            # -> mean ~184 mVND/ATM-day, range of ATM means ~78-386
+
+# -----------------------------------------------------------------------------
+# Simulated operational data (all in simulated million VND, per ATM)
+# Generated deterministically from `seed` + training-period statistics only.
+# -----------------------------------------------------------------------------
+operations_simulated:
+  capacity_days: [4.0, 6.0]     # K_i = U(4,6) * mean daily train demand_i, rounded to 50
+  capacity_min: 400
+  capacity_max: 2500
+  initial_fill_ratio: [0.4, 0.8]  # I_i0 = U(0.4,0.8) * K_i
+  lead_time_days: 1             # order on day t arrives at start of day t+L
+  service_time_hours: [0.5, 1.5]  # tau_i, U(0.5,1.5)
+  service_hours_per_day: 8.0    # H_t (one CIT crew)
+  max_visits_per_day: null      # V_max; scenario S6 sets a value
+
+costs_simulated:
+  # holding: opportunity cost 6%/year on idle cash -> per mVND per day
+  holding_per_mvnd_day: 0.000164
+  # shortage: per mVND of unmet demand (lost fee + customer goodwill); p/h ~ 300
+  shortage_per_mvnd: 0.05
+  # fixed cost per replenishment visit (CIT trip), in mVND
+  fixed_per_visit: 2.0
+
+# -----------------------------------------------------------------------------
+# Optimisation
+# -----------------------------------------------------------------------------
+optimization:
+  budget_mode: new_cash         # "new_cash": sum of cash loaded on a day <= B_t
+                                # "network_cash": sum of post-load balances <= B_t
+  # B_t = ratio * mean daily network demand (train period). M4 smoke test: with ratio 1.0 the
+  # budget (3 535) is below mean holdout demand (3 806 mVND/day) -> every policy is budget-bound
+  # at ~93.5 % service and policies cannot be told apart. 1.25 = 25 % headroom; S4 (x0.7)
+  # then gives 0.875 < demand, i.e. a genuinely binding budget scenario.
+  budget_ratio: 1.25
+  service_quantile: 0.9         # demand fed into allocation / MILP: 0.5 | 0.8 | 0.9
+  # MILP demand = increments of the CUMULATIVE demand quantile (never a sum of daily P90s),
+  # from block-bootstrapped 7-day out-of-sample residual vectors of the point model
+  n_demand_scenarios: 300
+  milp_horizon_days: 7
+  # M4 benchmark (20 ATM x 7 days): CBC hit the 30 s limit on 6/6 instances with 2-9 % gap;
+  # HiGHS reached equal/better objectives, mostly in < 10 s. Same PuLP model, CBC = fallback.
+  solver: HiGHS
+  allocation_solver: CBC        # single-period model solves instantly
+  time_limit_sec: 3             # benchmark: 1/3/10 s -> mean gap 1.6/1.0/0.9 %, cost within 1.3 %
+  mip_gap: 0.02
+  overflow_penalty: 0.001       # per mVND returned to the vault when an arrival does not fit
+  allocation_cover_days: 3      # single-period allocation (Module 2): demand window to cover
+
+policies:
+  P1: {name: equal_split_periodic, period_days: 3, forecast: null}
+  P2: {name: historical_mean_rop, service_level_z: 1.645, forecast: dow_mean_8w}
+  P3: {name: ml_p50_rop, service_level_z: 1.645, forecast: xgboost}
+  P4: {name: ml_quantile_milp_rolling, forecast: xgboost}
+  Pstar: {name: oracle_milp, forecast: oracle}
+  rop_cover_days: 4             # order-up-to level covers lead time + 4 days (capped at K)
+  # Untuned textbook ROP (z = 1.645, cover 4) kept as reference arms. P2 / P3 themselves get
+  # z and cover tuned on the forecasting TEST period (never the holdout): see policy_tuning.
+  P2d: {name: historical_mean_rop_default, service_level_z: 1.645, cover_days: 4, forecast: dow_mean_8w}
+  P3d: {name: ml_p50_rop_default, service_level_z: 1.645, cover_days: 4, forecast: xgboost}
+
+# Baseline tuning (fair comparison): grid search on the test period (daily-origin backtest
+# forecasts, 1997-12-16 .. 1998-03-03), scenario S1, minimum mean total cost over seeds.
+policy_tuning:
+  rop_z_quantiles: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99]   # z = Phi^-1(q)
+  rop_cover_days: [2, 3, 4, 5, 6]          # cover <= T - L = 6 days
+  rop_seeds: 5
+  p4_quantiles: [0.5, 0.6, 0.7, 0.8, 0.9, 0.95]   # check of service_quantile on the same window
+  p4_seeds: 2
+
+simulation:
+  forecast_file: forecasts_holdout.parquet          # from notebook 03
+  residual_file: forecasts_backtest_daily.parquet   # out-of-sample residuals (calibration)
+  n_jobs: -1
+  sensitivity_seeds: 1          # p/h x f heatmap (25 MILP runs per seed)
+  tradeoff_seeds: 2             # service-quantile trade-off curve
+  rq3_seeds: 5                  # forecast quality -> decision quality (2x2: own vs shared residuals)
+  rq3_time_limit_sec: 6         # longer MILP limit for RQ3: solver noise must not track forecast quality
+  rq3_sources: [seasonal_naive, dow_mean_8w, ridge, random_forest, xgboost, oracle]
+  # added automatically when notebook 03b output is attached (forecasts_*_dl.parquet)
+  rq3_optional_sources: [lstm, tcn, ens_xgb_lstm]
+  dl_forecast_file: forecasts_holdout_dl.parquet
+  dl_residual_file: forecasts_backtest_daily_dl.parquet
+
+scenarios:
+  S1: {name: normal}
+  S2: {name: demand_plus_20, demand_multiplier: 1.2}
+  S3: {name: spikes, spike_atm_fraction: 0.2, spike_multiplier: 2.0, spike_days: 3}
+  S4: {name: budget_minus_30, budget_ratio_multiplier: 0.7}
+  S5: {name: lead_time_2, lead_time_days: 2}
+  S6: {name: visit_limit, max_visits_per_day: 5}
+
+sensitivity:
+  p_over_h: [50, 100, 300, 1000, 3000]
+  fixed_per_visit: [0.5, 1.0, 2.0, 4.0, 8.0]
+  service_quantiles: [0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+
+# -----------------------------------------------------------------------------
+# Generalisation checks (notebook 05), added after review: does the model work on
+# (a) NN5 ATMs it never saw during training, (b) an independent dataset?
+# -----------------------------------------------------------------------------
+generalization:
+  n_atm_folds: 5                # leave-ATM-out folds inside NN5
+  external:
+    # Tinkoff ATM Competition (Kaggle, competitions/tinkoffatm), file created 2019-12-01.
+    # Per the competition data page: transactions made at the bank's PARTNER points near each
+    # ATM (Russia, 2015) -- not ATM cash withdrawals. Value scale is undocumented -> only
+    # scale-free metrics (WAPE, coverage) are used.
+    # A day without a record is treated as missing (not zero), as in NN5.
+    file: kaggle_partners_2015_2016.csv
+    country: RU
+    start: "2015-01-01"
+    end: "2015-10-16"           # 289 days
+    min_coverage: 0.9           # keep ATMs observed on >= 90% of the days
+    n_origins: 12
+    splits:                     # same roles as NN5; test = last 84 days, never used for fitting
+      train:         {start: "2015-01-01", end: "2015-06-26"}
+      validation:    {start: "2015-06-27", end: "2015-07-24"}   # 28 days: conformal calibration
+      test_backtest: {start: "2015-07-25", end: "2015-10-16"}   # 84 days, 12 weekly origins

@@ -1,0 +1,10 @@
+item,kaggle,local,same
+python,3.13.18,3.13.3,False
+numpy,2.1.3,2.1.3,True
+pandas,2.3.3,2.2.3,False
+statsmodels,0.15.0,0.15.0,True
+holidays,0.107,0.109,False
+scikit-learn,1.6.1,1.7.2,False
+xgboost,3.4.1,3.4.1,True
+torch,2.11.0+cu130,2.12.0+cpu,False
+hardware,4 CPU (03) / Tesla T4 GPU (03b),"16 CPU threads, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",False

@@ -1,0 +1,10 @@
+model,tuning_configs,tuning_fits,tuning_sec_kaggle_cpu,fit_rows,fit_sec_local,predict_sec_test_weekly,predict_sec_test_daily,test_rows_daily,tuning_sec_kaggle_gpu,sec_per_epoch_local,refit_epochs
+linear_ols,0,0,0.0,434936,1.42,0.017,0.103,60606,,,
+ridge,4,16,15.299999999999999,434936,0.89,0.023,0.075,60606,,,
+knn,6,24,356.20000000000005,434936,0.16,0.773,3.278,60606,,,
+decision_tree,6,24,373.5,434936,14.36,0.005,0.023,60606,,,
+svr,5,20,1572.6,434936,7.36,9.177,59.215,60606,,,
+random_forest,4,16,993.3,434936,52.04,0.097,0.201,60606,,,
+xgboost,12,48,1012.3999999999999,434936,7.24,0.016,0.063,60606,,,
+lstm,1,3,,63825,470.9,0.048,0.3,8658,100.7,15.7,30.0
+tcn,1,3,,63825,1516.5,0.038,0.296,8658,189.2,26.6,57.0

@@ -1,0 +1,10 @@
+date,n_series_missing,weekday,nearest_holiday_days
+1996-05-05,90,Sunday,1
+1996-05-26,55,Sunday,1
+1996-12-01,88,Sunday,24
+1997-05-01,111,Thursday,4
+1997-06-14,108,Saturday,19
+1997-06-15,111,Sunday,20
+1997-06-21,108,Saturday,26
+1997-06-22,111,Sunday,27
+1997-11-15,108,Saturday,40

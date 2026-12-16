@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+data/raw/*
+!data/raw/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+*.pkl
+*.parquet
+dist/
+scripts/__pycache__/
+kaggle_build/
+notebooks/kaggle_executed/
